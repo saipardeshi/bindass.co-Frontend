@@ -1,9 +1,10 @@
 import AnimatedHeading from '../components/AnimatedHeading'
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { getMyOrders } from '../api/orders'
+import { cancelOrder } from '../api/shop'
 import { deleteAccount, resendVerification } from '../api/auth'
 import { useAuth } from '../hooks/useAuth'
 import { formatINR } from '../utils/formatCurrency'
@@ -12,12 +13,22 @@ import toast from 'react-hot-toast'
 const STATUS_STYLES = {
   pending:    'text-amber-500 bg-amber-500/10',
   confirmed:  'text-blue-400 bg-blue-500/10',
+  processing: 'text-cyan-400 bg-cyan-500/10',
   shipped:    'text-purple-400 bg-purple-500/10',
   delivered:  'text-green-400 bg-green-500/10',
   cancelled:  'text-red-400 bg-red-500/10',
 }
 
+const paymentLabel = (o) => {
+  if (o.paymentMethod === 'cod') return o.paymentStatus === 'PAID' ? 'Cash on delivery · paid' : 'Cash on delivery'
+  if (o.paymentStatus === 'PAID') return 'Paid online'
+  if (o.paymentStatus === 'REFUNDED') return 'Refunded'
+  if (o.paymentStatus === 'REFUND_FAILED') return 'Refund in progress'
+  return 'Payment not completed'
+}
+
 export default function OrdersPage() {
+  const queryClient = useQueryClient()
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -38,6 +49,17 @@ export default function OrdersPage() {
     : Array.isArray(data?.orders)
     ? data.orders
     : []
+
+  const handleCancel = async (order) => {
+    if (!window.confirm('Cancel this order?')) return
+    try {
+      await cancelOrder(order.id || order._id)
+      toast.success('Order cancelled')
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Could not cancel the order')
+    }
+  }
 
   const handleResendVerification = async () => {
     if (!user?.email) return
@@ -173,6 +195,26 @@ export default function OrdersPage() {
                       {order.status}
                     </span>
                     <span className="font-mono text-lg text-white font-medium">{formatINR(order.totalAmount)}</span>
+                    {order.discount > 0 && (
+                      <span className="font-mono text-[10px] text-accent">
+                        {order.couponCode} saved {formatINR(order.discount)}
+                      </span>
+                    )}
+                    <span className="font-mono text-[10px] tracking-widest uppercase text-gray-500">{paymentLabel(order)}</span>
+                    {order.trackingNumber && (
+                      <span className="font-mono text-[10px] text-gray-400">
+                        {order.carrier} {order.trackingNumber}
+                      </span>
+                    )}
+                    {['PENDING', 'CONFIRMED'].includes(order.status) && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancel(order)}
+                        className="font-mono text-[10px] tracking-widest uppercase text-red-400 hover:text-red-300"
+                      >
+                        Cancel order
+                      </button>
+                    )}
                   </div>
                 </div>
               </motion.div>

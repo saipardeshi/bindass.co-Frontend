@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { useQueryClient } from '@tanstack/react-query'
+import { useCoupon } from '../hooks/useCoupon'
 import { useCart } from '../hooks/useCart'
 import { useAuth } from '../hooks/useAuth'
 import { formatINR } from '../utils/formatCurrency'
@@ -12,14 +14,22 @@ const STEPS = ['Address', 'Review', 'Payment']
 export default function CheckoutPage() {
   const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(false)
+  // set once an order is in: this page stays mounted while it animates away, and the emptied cart
+  // must not send the customer to /cart instead of their orders
+  const orderPlaced = useRef(false)
   const { items, cartTotal, clearCart } = useCart()
   const { user, loading: authLoading } = useAuth()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const coupon = useCoupon()
+  const [method, setMethod] = useState('razorpay')
 
   const shipping = cartTotal >= 1299 ? 0 : 99
-  const total = cartTotal + shipping
+  const discount = coupon.quote?.discount ?? 0
+  const total = cartTotal - discount + shipping
 
   useEffect(() => {
+    if (orderPlaced.current) return
     if (!authLoading && !user) {
       toast.error('Please sign in to complete checkout')
       navigate('/auth?redirect=/checkout')
@@ -58,6 +68,36 @@ export default function CheckoutPage() {
 
   const handleChange = e =>
     setAddress(p => ({ ...p, [e.target.name]: e.target.value }))
+
+  const orderPayload = (paymentMethod) => ({
+    items: items.map(i => ({ productId: i._id || i.id, size: i.size, quantity: i.quantity })),
+    shippingAddress: { ...address, pincode: address.pincode.trim() },
+    paymentMethod,
+    // send the shopper's code unless it was rejected: the server re-checks it and works out the discount,
+    // and refuses the order rather than silently charging full price if it can't be honoured
+    couponCode: coupon.error ? undefined : coupon.code || undefined,
+  })
+
+  const finishOrder = (message) => {
+    orderPlaced.current = true
+    coupon.remove()
+    clearCart()
+    queryClient.invalidateQueries({ queryKey: ['orders'] })
+    toast.success(message)
+    navigate('/orders')
+  }
+
+  const handleCashOrder = async () => {
+    setLoading(true)
+    try {
+      await createOrder(orderPayload('cod'))
+      finishOrder('Order placed! Pay in cash when it arrives.')
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Could not place the order. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
@@ -101,14 +141,7 @@ export default function CheckoutPage() {
     setLoading(true)
     try {
       // 1. Create order on backend
-      const { data } = await createOrder({
-        items: items.map(i => ({ productId: i._id || i.id, size: i.size, quantity: i.quantity })),
-        shippingAddress: {
-          ...address,
-          pincode: address.pincode.trim(),
-        },
-        totalAmount: total,
-      })
+      const { data } = await createOrder(orderPayload('razorpay'))
 
       // 2. Open Razorpay
       const resultData = data.data // ApiResponse's data field
@@ -135,9 +168,7 @@ export default function CheckoutPage() {
               razorpayOrderId: response.razorpay_order_id,
               razorpaySignature: response.razorpay_signature,
             })
-            clearCart()
-            toast.success('Order placed successfully!')
-            navigate('/orders')
+            finishOrder('Order placed successfully!')
           } catch (verifyErr) {
             console.error('Payment verification error:', verifyErr)
             toast.error(verifyErr?.response?.data?.message || 'Payment verification failed.')
@@ -318,22 +349,44 @@ export default function CheckoutPage() {
                   <p className="font-mono text-lg text-accent">FREE</p>
                 </div>
               )}
+              {discount > 0 && (
+                <div>
+                  <p className="section-label text-silver mb-1 text-[10px]">Discount ({coupon.quote.code})</p>
+                  <p className="font-mono text-lg text-accent">−{formatINR(discount)}</p>
+                </div>
+              )}
+              {coupon.error && <p role="alert" className="font-sans text-xs text-red-400">{coupon.error}</p>}
               <div className="border-t border-white/5 pt-4">
                 <p className="section-label text-silver mb-1 text-[10px]">Total to Pay</p>
                 <p className="font-mono text-4xl text-white font-bold">{formatINR(total)}</p>
               </div>
             </div>
-            <p className="font-sans text-xs text-gray-600 mb-6 leading-relaxed text-center">
-              You'll be redirected to Razorpay's secure payment gateway. We accept UPI, debit/credit cards, and net banking.
-            </p>
+            <fieldset className="grid sm:grid-cols-2 gap-3 mb-6">
+              <legend className="section-label text-silver mb-3 text-[10px]">How would you like to pay?</legend>
+              {[
+                { id: 'razorpay', title: 'Pay online', note: 'UPI, cards and net banking through Razorpay' },
+                { id: 'cod', title: 'Cash on delivery', note: 'Pay the courier when your order arrives' },
+              ].map(o => (
+                <label
+                  key={o.id}
+                  className={`cursor-pointer border p-4 transition-colors ${method === o.id ? 'border-white bg-white/5' : 'border-white/10 hover:border-white/30'}`}
+                >
+                  <span className="flex items-center gap-3">
+                    <input type="radio" name="paymentMethod" value={o.id} checked={method === o.id} onChange={() => setMethod(o.id)} className="accent-white" />
+                    <span className="font-sans text-sm text-white">{o.title}</span>
+                  </span>
+                  <span className="block font-sans text-xs text-gray-500 mt-2">{o.note}</span>
+                </label>
+              ))}
+            </fieldset>
             <div className="flex gap-4 justify-center">
               <button onClick={() => setStep(1)} className="btn-outline px-8">Back</button>
               <button
-                onClick={handlePayment}
-                disabled={loading}
+                onClick={method === 'cod' ? handleCashOrder : handlePayment}
+                disabled={loading || coupon.checking} // never charge before the discount is known
                 className="btn-primary px-12 disabled:opacity-50"
               >
-                {loading ? 'Processing...' : `Pay ${formatINR(total)}`}
+                {loading ? 'Processing...' : coupon.checking ? 'Checking your code…' : method === 'cod' ? `Place order · ${formatINR(total)}` : `Pay ${formatINR(total)}`}
               </button>
             </div>
           </motion.div>
