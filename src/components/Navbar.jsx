@@ -104,6 +104,12 @@ export default function Navbar() {
               </svg>
             </button>
 
+            {user?.role === 'ADMIN' && (
+              <Link to="/admin" className="hidden md:inline font-mono text-[10px] tracking-widest uppercase text-accent hover:text-white transition-colors">
+                Admin
+              </Link>
+            )}
+
             {/* Account */}
             <Link
               to={user ? '/orders' : '/auth'}
@@ -199,6 +205,11 @@ export default function Navbar() {
               <Link to="/cart" className="section-label text-silver hover:text-white transition-colors">
                 Cart ({cartCount})
               </Link>
+              {user?.role === 'ADMIN' && (
+                <Link to="/admin" className="section-label text-accent hover:text-white transition-colors">
+                  Admin
+                </Link>
+              )}
             </div>
           </motion.div>
         )}

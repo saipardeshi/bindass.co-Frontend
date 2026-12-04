@@ -1,4 +1,5 @@
 import TiltSurface from '../components/TiltSurface'
+import ProductReviews from '../components/ProductReviews'
 import AnimatedHeading from '../components/AnimatedHeading'
 import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
@@ -307,6 +308,8 @@ export default function ProductPage() {
           </div>
         </motion.div>
       </div>
+
+      <ProductReviews key={product._id} productId={product._id} />
 
       {/* Size Guide Modal */}
       <AnimatePresence>

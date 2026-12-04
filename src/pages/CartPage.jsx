@@ -2,11 +2,14 @@ import AnimatedHeading from '../components/AnimatedHeading'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useCart } from '../hooks/useCart'
+import { useCoupon } from '../hooks/useCoupon'
+import PromoCode from '../components/PromoCode'
 import { formatINR } from '../utils/formatCurrency'
 import { thumbUrl } from '../utils/cloudinaryHelpers'
 
 export default function CartPage() {
   const { items, removeFromCart, updateQuantity, cartTotal, clearCart } = useCart()
+  const coupon = useCoupon()
 
   if (items.length === 0) {
     return (
@@ -27,7 +30,8 @@ export default function CartPage() {
   }
 
   const shipping = cartTotal >= 1299 ? 0 : 99
-  const total = cartTotal + shipping
+  const discount = coupon.quote?.discount ?? 0
+  const total = cartTotal - discount + shipping
 
   return (
     <div className="min-h-screen pt-16">
@@ -136,6 +140,12 @@ export default function CartPage() {
                   {shipping === 0 ? 'FREE' : formatINR(shipping)}
                 </span>
               </div>
+              {discount > 0 && (
+                <div className="flex justify-between font-sans text-sm">
+                  <span className="text-gray-500">Discount</span>
+                  <span className="text-accent">−{formatINR(discount)}</span>
+                </div>
+              )}
               {shipping > 0 && cartTotal < 1299 && (
                 <p className="font-mono text-[9px] text-gray-600 tracking-wider uppercase">
                   Add {formatINR(Math.max(0, 1299 - cartTotal))} more for free shipping
@@ -147,17 +157,7 @@ export default function CartPage() {
               </div>
             </div>
 
-            {/* Promo Code */}
-            <div className="flex gap-0 mb-6">
-              <input
-                type="text"
-                placeholder="Promo code"
-                className="flex-1 bg-gray-900 border border-white/10 text-white font-mono text-[10px] tracking-widest uppercase px-4 py-3 placeholder-gray-700 focus:outline-none focus:border-white/20"
-              />
-              <button className="bg-gray-800 text-white font-mono text-[9px] tracking-widest uppercase px-5 hover:bg-gray-700 transition-colors border border-white/10 border-l-0">
-                Apply
-              </button>
-            </div>
+            <PromoCode coupon={coupon} />
 
             <Link to="/checkout" className="btn-primary w-full text-center block py-4">
               Checkout

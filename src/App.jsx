@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { SiteBackground, ScrollProgress, CursorGlow } from './components/SiteEffects'
@@ -24,6 +24,9 @@ import CheckoutPage from './pages/CheckoutPage'
 import AuthPage from './pages/AuthPage'
 import OrdersPage from './pages/OrdersPage'
 import AboutPage from './pages/AboutPage'
+
+// Store admin (its own chunk: shoppers never download it)
+const AdminPage = lazy(() => import('./pages/admin/AdminPage'))
 
 // Auth & Security Pages
 import ResetPasswordPage from './pages/ResetPasswordPage'
@@ -119,6 +122,7 @@ function AppRoutes() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/admin" element={<Suspense fallback={<div className="min-h-screen" />}><AdminPage /></Suspense>} />
           <Route path="/about" element={<AboutPage />} />
 
           {/* Password Reset & Verification Flows */}

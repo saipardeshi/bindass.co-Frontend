@@ -5,6 +5,9 @@ import { useFeatured, useNewArrivals, useBestSellers } from '../hooks/useProduct
 import ProductCard from '../components/ProductCard'
 import Newsletter from '../components/Newsletter'
 import HoodieShowcase from '../components/HoodieShowcase'
+import { Stars } from '../components/ProductReviews'
+import { getRecentReviews } from '../api/shop'
+import { useQuery } from '@tanstack/react-query'
 import { ProductCardSkeleton } from '../components/SkeletonLoader'
 import { heroUrl, sectionUrl } from '../utils/cloudinaryHelpers'
 import { formatINR as formatCurrency } from '../utils/formatCurrency'
@@ -361,39 +364,37 @@ function BestSellersSection({ products, loading }) {
   )
 }
 
-/* ─── Reviews ─── */
-const REVIEWS = [
-  { name: 'Aryan M.', city: 'Mumbai', stars: 5, text: 'The quality hits different. Wore it to college and got stopped three times. BINDASS is on another level.' },
-  { name: 'Priya S.', city: 'Delhi', stars: 5, text: 'Perfect oversized fit. The fabric is insanely soft and the drop length is exactly right. Ordering again.' },
-  { name: 'Kabir R.', city: 'Bangalore', stars: 5, text: 'Finally a brand that gets it. Dark, minimal, premium. This is exactly what Gen-Z fashion should look like.' },
-]
-
+/* ─── Reviews (real ones only: customers who bought the item; hidden until there are some) ─── */
 function ReviewsSection() {
+  const { data: reviews = [] } = useQuery({
+    queryKey: ['reviews', 'recent'],
+    queryFn: async () => (await getRecentReviews()).data.data,
+  })
+  if (reviews.length === 0) return null
+
   return (
     <section className="py-20 px-6 md:px-16 bg-black/30 backdrop-blur-md border-y border-white/5">
       <div className="max-w-screen-xl mx-auto">
         <SectionHeader label="— What They Say" title="REVIEWS" />
         <div className="grid md:grid-cols-3 gap-6">
-          {REVIEWS.map((r, i) => (
+          {reviews.map((r, i) => (
             <motion.div
-              key={i}
+              key={r.id}
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ delay: i * 0.1, duration: 0.6 }}
               className="border border-white/8 p-8 hover:border-white/16 transition-colors duration-300"
             >
-              <div className="flex gap-0.5 mb-6">
-                {Array.from({ length: r.stars }).map((_, j) => (
-                  <span key={j} className="text-accent text-sm">★</span>
-                ))}
-              </div>
-              <p className="font-sans text-sm text-gray-300 leading-loose mb-6 italic">
-                "{r.text}"
-              </p>
+              <div className="mb-6"><Stars value={r.rating} /></div>
+              <p className="font-sans text-sm text-gray-300 leading-loose mb-6 italic">"{r.comment}"</p>
               <div className="border-t border-white/5 pt-5">
-                <p className="font-sans text-sm font-medium text-white">{r.name}</p>
-                <p className="font-mono text-[10px] text-gray-600 tracking-widest uppercase mt-1">{r.city}</p>
+                <p className="font-sans text-sm font-medium text-white">{r.authorName}</p>
+                {r.productSlug && (
+                  <Link to={`/product/${r.productSlug}`} className="font-mono text-[10px] text-gray-500 hover:text-white tracking-widest uppercase mt-1 inline-block">
+                    Verified buyer · {r.productName}
+                  </Link>
+                )}
               </div>
             </motion.div>
           ))}
