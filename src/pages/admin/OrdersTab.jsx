@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { getAllOrders, updateOrderStatus } from '../../api/admin'
 import { formatINR } from '../../utils/formatCurrency'
+import { downloadInvoice } from '../../utils/downloadInvoice'
 import { button, card, dangerButton, errorText, field, muted, shortDate, shortId } from './ui'
 
 const STATUSES = ['', 'PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED']
@@ -63,6 +64,15 @@ function OrderCard({ order, onChanged }) {
               {order.shippingAddress?.city}, {order.shippingAddress?.state} {order.shippingAddress?.pincode}
             </p>
             <p>{order.shippingAddress?.phone}</p>
+            {['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status) && (
+              <button
+                type="button"
+                className={`${button} mt-3`}
+                onClick={() => downloadInvoice(order.id).catch((err) => toast.error(err.message))}
+              >
+                Invoice PDF
+              </button>
+            )}
           </div>
           <ol className="space-y-1 text-xs">
             {order.statusHistory?.map((h, i) => (

@@ -1,5 +1,6 @@
 import TiltSurface from '../components/TiltSurface'
 import ProductReviews from '../components/ProductReviews'
+import WishlistButton from '../components/WishlistButton'
 import AnimatedHeading from '../components/AnimatedHeading'
 import { useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
@@ -9,6 +10,8 @@ import { useCart } from '../hooks/useCart'
 import { formatINR } from '../utils/formatCurrency'
 import { cardUrl, sectionUrl } from '../utils/cloudinaryHelpers'
 import { ProductCardSkeleton } from '../components/SkeletonLoader'
+import { morphName } from '../motion/viewTransition'
+import { EASE } from '../motion/tokens'
 import toast from 'react-hot-toast'
 
 export default function ProductPage() {
@@ -30,7 +33,7 @@ export default function ProductPage() {
       return
     }
     setSizeError(false)
-    addToCart(product, selectedSize)
+    addToCart(product, selectedSize, { openDrawer: false })
     navigate('/checkout')
   }
 
@@ -113,17 +116,22 @@ export default function ProductPage() {
 
           {/* Main image wrapper */}
           <div className="flex-1">
-            <TiltSurface max={6} className="relative aspect-[3/4] overflow-hidden bg-gray-900 shadow-[0_30px_80px_-30px_rgba(124,58,237,0.5)]">
-              <AnimatePresence mode="wait">
+            <TiltSurface
+              max={4}
+              className="relative aspect-[3/4] overflow-hidden bg-gray-900 shadow-[0_30px_80px_-30px_rgba(124,58,237,0.5)]"
+              style={{ viewTransitionName: morphName(product.slug) }}
+            >
+              {/* photos cross-dissolve: the new one settles from a slight zoom while the old one fades */}
+              <AnimatePresence initial={false}>
                 <motion.img
                   key={activeImg}
                   src={sectionUrl(product.images[activeImg])}
                   alt={product.name}
-                  initial={{ opacity: 0, scale: 1.04 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0, scale: 1.06, filter: 'blur(8px)' }}
+                  animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.5 }}
-                  className="w-full h-full object-cover"
+                  transition={{ duration: 0.9, ease: EASE }}
+                  className="absolute inset-0 w-full h-full object-cover"
                 />
               </AnimatePresence>
 
@@ -180,6 +188,7 @@ export default function ProductPage() {
                 Save {formatINR(product.originalPrice - product.price)}
               </span>
             )}
+            <WishlistButton product={product} size={22} className="ml-auto w-11 h-11 border border-white/15 hover:border-white/40" />
           </div>
 
           <p className="font-sans text-sm text-gray-400 leading-loose mb-8">

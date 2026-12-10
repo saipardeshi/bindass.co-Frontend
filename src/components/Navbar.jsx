@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useCart } from '../hooks/useCart'
 import { useAuth } from '../hooks/useAuth'
+import { useWishlist } from '../hooks/useWishlist'
 
 const NAV_LINKS = [
   { label: 'Shop', to: '/shop' },
@@ -15,8 +16,10 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const { cartCount } = useCart()
+  const { cartCount, openCart } = useCart()
   const { user } = useAuth()
+  const { ids: wishlistIds } = useWishlist()
+  const wishlistCount = user ? wishlistIds.size : 0
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -110,6 +113,22 @@ export default function Navbar() {
               </Link>
             )}
 
+            {/* Wishlist */}
+            <Link
+              to="/wishlist"
+              className="relative text-gray-400 hover:text-white transition-colors"
+              aria-label={`Wishlist (${wishlistCount})`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.8 1-1.1a5.5 5.5 0 0 0 0-7.7z" />
+              </svg>
+              {wishlistCount > 0 && (
+                <span className="absolute -top-2 -right-2 bg-white text-black text-[9px] font-bold w-4 h-4 rounded-full flex items-center justify-center font-mono">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
+
             {/* Account */}
             <Link
               to={user ? '/orders' : '/auth'}
@@ -125,6 +144,12 @@ export default function Navbar() {
             {/* Cart */}
             <Link
               to="/cart"
+              onClick={(e) => {
+                // open the slide-in bag; a new tab / modifier click still goes to the cart page
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+                e.preventDefault()
+                openCart()
+              }}
               className="relative text-gray-400 hover:text-white transition-colors"
               aria-label={`Cart (${cartCount})`}
             >
@@ -204,6 +229,9 @@ export default function Navbar() {
               </Link>
               <Link to="/cart" className="section-label text-silver hover:text-white transition-colors">
                 Cart ({cartCount})
+              </Link>
+              <Link to="/wishlist" className="section-label text-silver hover:text-white transition-colors">
+                Wishlist
               </Link>
               {user?.role === 'ADMIN' && (
                 <Link to="/admin" className="section-label text-accent hover:text-white transition-colors">

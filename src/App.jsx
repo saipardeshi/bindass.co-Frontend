@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
+import { MotionConfig } from 'framer-motion'
+import SmoothScroll from './motion/SmoothScroll'
 import { SiteBackground, ScrollProgress, CursorGlow } from './components/SiteEffects'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './hooks/useAuth'
@@ -10,6 +11,7 @@ import Navbar from './components/Navbar'
 import Footer from './components/Footer'
 import Marquee from './components/Marquee'
 import ScrollToTop from './components/ScrollToTop'
+import CartDrawer from './components/CartDrawer'
 import { initAnalytics, trackPageView } from './utils/analytics'
 import { errorTracker } from './utils/errorTracker'
 import { resendVerification } from './api/auth'
@@ -23,6 +25,7 @@ import CartPage from './pages/CartPage'
 import CheckoutPage from './pages/CheckoutPage'
 import AuthPage from './pages/AuthPage'
 import OrdersPage from './pages/OrdersPage'
+import WishlistPage from './pages/WishlistPage'
 import AboutPage from './pages/AboutPage'
 
 // Store admin (its own chunk: shoppers never download it)
@@ -97,6 +100,7 @@ function AppRoutes() {
 
   return (
     <div className="min-h-screen flex flex-col">
+      <SmoothScroll />
       <ScrollToTop />
       <SiteBackground />
       <ScrollProgress />
@@ -104,16 +108,11 @@ function AppRoutes() {
       <div className="grain-overlay" />
       <UnverifiedBanner />
       <Navbar />
+      <CartDrawer />
 
       <main className="flex-grow">
-        <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={location.pathname}
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -12 }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        >
+        {/* new page fades in at once (no waiting for the old one to leave: shopping never pauses) */}
+        <div key={location.pathname} className="page-enter">
         <Routes location={location}>
           <Route path="/" element={<HomePage />} />
           <Route path="/shop" element={<ShopPage />} />
@@ -122,6 +121,7 @@ function AppRoutes() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/orders" element={<OrdersPage />} />
+          <Route path="/wishlist" element={<WishlistPage />} />
           <Route path="/admin" element={<Suspense fallback={<div className="min-h-screen" />}><AdminPage /></Suspense>} />
           <Route path="/about" element={<AboutPage />} />
 
@@ -142,8 +142,7 @@ function AppRoutes() {
           {/* Custom 404 Route */}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
-        </motion.div>
-        </AnimatePresence>
+        </div>
       </main>
 
       <Marquee />
@@ -155,11 +154,14 @@ function AppRoutes() {
 export default function App() {
   return (
     <ErrorBoundary>
+      {/* every Framer Motion animation honours the visitor's reduced-motion setting */}
+      <MotionConfig reducedMotion="user">
       <AuthProvider>
         <CartProvider>
           <AppRoutes />
         </CartProvider>
       </AuthProvider>
+      </MotionConfig>
     </ErrorBoundary>
   )
 }

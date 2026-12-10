@@ -6,8 +6,14 @@ import { motion, useMotionValue, useSpring, useTransform, useMotionTemplate } fr
    and a soft light "glare" follows the pointer.
    Mouse only (touch devices keep normal scrolling).
    ────────────────────────────────────────────── */
-export default function TiltSurface({ children, max = 10, glare = true, className = '', style, ...rest }) {
+export default function TiltSurface({ children, max = 10, glare = true, className = '', style, ref: outerRef, ...rest }) {
   const ref = useRef(null)
+  // React 19 passes ref as a prop: share the element with the parent too
+  const setRef = (el) => {
+    ref.current = el
+    if (typeof outerRef === 'function') outerRef(el)
+    else if (outerRef) outerRef.current = el
+  }
   const px = useMotionValue(0.5)
   const py = useMotionValue(0.5)
   const hover = useMotionValue(0)
@@ -38,7 +44,7 @@ export default function TiltSurface({ children, max = 10, glare = true, classNam
 
   return (
     <motion.div
-      ref={ref}
+      ref={setRef}
       onPointerMove={onMove}
       onPointerLeave={onLeave}
       className={className}
