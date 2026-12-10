@@ -1,17 +1,41 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
+import { useQueryClient } from '@tanstack/react-query'
+import { prefetchProduct } from '../hooks/useProducts'
+import { navigateWithMorph, morphName } from '../motion/viewTransition'
+import { EASE } from '../motion/tokens'
 import { useCart } from '../hooks/useCart'
 import { formatINR } from '../utils/formatCurrency'
 import TiltSurface from "./TiltSurface"
-import { cardUrl } from '../utils/cloudinaryHelpers'
+import { cardUrl, sectionUrl } from '../utils/cloudinaryHelpers'
+import WishlistButton from './WishlistButton'
 
 export default function ProductCard({ product, index = 0 }) {
   const [hovered, setHovered] = useState(false)
   const { addToCart } = useCart()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const imageRef = useRef(null)
+  const warmed = useRef(false)
 
   const primaryImg = product.images?.[0] || 'placeholder'
   const hoverImg   = product.images?.[1] || product.images?.[0] || 'placeholder'
+
+  // on hover / focus: fetch the product and its big photo, so opening it is instant and the photo can morph
+  const warm = () => {
+    if (warmed.current || !product.slug) return
+    warmed.current = true
+    prefetchProduct(queryClient, product.slug)
+    if (product.images?.[0]) new Image().src = sectionUrl(product.images[0])
+  }
+
+  const open = (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    warm()
+    navigateWithMorph(navigate, `/product/${product.slug}`, imageRef.current, morphName(product.slug))
+  }
 
   const handleQuickAdd = (e) => {
     e.preventDefault()
@@ -24,24 +48,26 @@ export default function ProductCard({ product, index = 0 }) {
       initial={{ opacity: 0, y: 40 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-50px' }}
-      transition={{ duration: 0.6, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.8, delay: (index % 4) * 0.08, ease: EASE }}
     >
       <Link
         to={`/product/${product.slug}`}
         className="group block"
-        onMouseEnter={() => setHovered(true)}
+        onClick={open}
+        onFocus={warm}
+        onMouseEnter={() => { setHovered(true); warm() }}
         onMouseLeave={() => setHovered(false)}
       >
         {/* Image container */}
-        <TiltSurface max={9} className="relative aspect-[3/4] overflow-hidden bg-gray-900 shadow-[0_20px_60px_-25px_rgba(124,58,237,0.45)]">
+        <TiltSurface ref={imageRef} max={6} className="relative aspect-[3/4] overflow-hidden bg-gray-900 shadow-[0_20px_60px_-25px_rgba(124,58,237,0.45)]">
           {/* Primary image */}
           <img
             src={cardUrl(primaryImg)}
             alt={product.name}
             loading="lazy"
             decoding="async"
-            className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${
-              hovered ? 'opacity-0 scale-105' : 'opacity-100 scale-100'
+            className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              hovered ? 'opacity-0 scale-[1.06]' : 'opacity-100 scale-100'
             }`}
           />
           {/* Hover image — only fetch once the card is hovered */}
@@ -50,8 +76,8 @@ export default function ProductCard({ product, index = 0 }) {
             alt={product.name}
             loading="lazy"
             decoding="async"
-            className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${
-              hovered ? 'opacity-100 scale-100' : 'opacity-0 scale-110'
+            className={`absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              hovered ? 'opacity-100 scale-[1.03]' : 'opacity-0 scale-[1.1]'
             }`}
           />
 
@@ -74,12 +100,17 @@ export default function ProductCard({ product, index = 0 }) {
             )}
           </div>
 
+          <WishlistButton
+            product={product}
+            className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-black/45 backdrop-blur-sm"
+          />
+
           {/* Quick Add (appears on hover) */}
           {!product.isSoldOut && (
             <motion.button
               initial={{ y: 10, opacity: 0 }}
               animate={hovered ? { y: 0, opacity: 1 } : { y: 10, opacity: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.4, ease: EASE }}
               onClick={handleQuickAdd}
               className="absolute bottom-3 left-3 right-3 bg-white text-black text-[10px] font-mono font-bold tracking-widest uppercase py-3 hover:bg-accent transition-colors duration-300"
             >

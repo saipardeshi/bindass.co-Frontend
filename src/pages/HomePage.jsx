@@ -11,6 +11,10 @@ import { useQuery } from '@tanstack/react-query'
 import { ProductCardSkeleton } from '../components/SkeletonLoader'
 import { heroUrl, sectionUrl } from '../utils/cloudinaryHelpers'
 import { formatINR as formatCurrency } from '../utils/formatCurrency'
+import AnimatedHeading from '../components/AnimatedHeading'
+import Magnetic from '../motion/Magnetic'
+import RevealImage from '../motion/RevealImage'
+import { EASE, DURATION } from '../motion/tokens'
 
 // three.js is heavy — load it in its own chunk, after the page shell renders
 const HeroScene3D = lazy(() => import('../components/HeroScene3D'))
@@ -31,6 +35,7 @@ function HeroSection({ products }) {
   const showRing = ringProducts.length >= 3 // a ring of 1–2 cards looks broken
   const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end start'] })
   const y = useTransform(scrollYProgress, [0, 1], ['0%', '30%'])
+  const zoom = useTransform(scrollYProgress, [0, 1], [1, 1.15]) // pushes in slowly as you scroll away
   const opacity = useTransform(scrollYProgress, [0, 0.6], [1, 0])
 
   const SLIDES = [
@@ -60,9 +65,12 @@ function HeroSection({ products }) {
       {/* Static fallback image (shows while the 3D chunk loads / if WebGL is unavailable) */}
       <motion.div
         className="absolute inset-0 pointer-events-none"
-        style={{ y, zIndex: 1 }}
+        style={{ y, scale: zoom, zIndex: 1 }}
       >
-        <img
+        <motion.img
+          initial={{ scale: 1.12 }}
+          animate={{ scale: 1 }}
+          transition={{ duration: 2.6, ease: EASE }}
           src={heroUrl(SLIDES[0].image)}
           alt="Bindass hero"
           loading="eager"
@@ -109,7 +117,7 @@ function HeroSection({ products }) {
         <motion.p
           initial={{ opacity: 0, x: -30 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.3, duration: 0.7 }}
+          transition={{ delay: 0.3, duration: DURATION.base, ease: EASE }}
           className="section-label text-accent mb-6"
         >
           {SLIDES[0].label}
@@ -121,7 +129,7 @@ function HeroSection({ products }) {
               key={line}
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
-              transition={{ delay: 0.4 + i * 0.1, duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ delay: 0.4 + i * 0.12, duration: 1.1, ease: EASE }}
               className="hero-text text-[13vw] md:text-[10vw] lg:text-[8vw] text-white leading-none"
             >
               {line}
@@ -132,7 +140,7 @@ function HeroSection({ products }) {
         <motion.p
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.9, duration: 0.7 }}
+          transition={{ delay: 0.9, duration: DURATION.base, ease: EASE }}
           className="font-sans text-sm text-gray-300 mt-5 mb-8 max-w-sm"
         >
           {SLIDES[0].sub}
@@ -141,15 +149,19 @@ function HeroSection({ products }) {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.1, duration: 0.6 }}
+          transition={{ delay: 1.1, duration: DURATION.base, ease: EASE }}
           className="flex gap-4"
         >
-          <Link to={SLIDES[0].to} className="btn-primary">
-            {SLIDES[0].cta}
-          </Link>
-          <Link to="/about" className="btn-outline">
-            Our Story
-          </Link>
+          <Magnetic>
+            <Link to={SLIDES[0].to} className="btn-primary">
+              {SLIDES[0].cta}
+            </Link>
+          </Magnetic>
+          <Magnetic>
+            <Link to="/about" className="btn-outline">
+              Our Story
+            </Link>
+          </Magnetic>
         </motion.div>
       </motion.div>
 
@@ -163,9 +175,9 @@ function HeroSection({ products }) {
       >
         <span className="section-label text-gray-600 text-[9px] rotate-90 tracking-widest3">SCROLL</span>
         <motion.div
-          animate={{ y: [0, 8, 0] }}
-          transition={{ repeat: Infinity, duration: 1.8, ease: 'easeInOut' }}
-          className="w-px h-12 bg-gradient-to-b from-gray-600 to-transparent"
+          animate={{ scaleY: [0, 1, 1], opacity: [1, 1, 0] }}
+          transition={{ repeat: Infinity, duration: 2.4, ease: EASE, times: [0, 0.6, 1] }}
+          className="w-px h-12 origin-top bg-gradient-to-b from-gray-400 to-transparent"
         />
       </motion.div>
     </section>
@@ -176,17 +188,17 @@ function HeroSection({ products }) {
 function SectionHeader({ label, title, subtitle, cta, ctaTo }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 30 }}
+      initial={{ opacity: 0, y: 24 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      transition={{ duration: 0.7 }}
+      transition={{ duration: DURATION.base, ease: EASE }}
       className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4"
     >
       <div>
         {label && <p className="section-label text-silver mb-3">{label}</p>}
-        <h2 className="font-display text-5xl md:text-6xl lg:text-7xl tracking-wider uppercase text-white">
+        <AnimatedHeading as="h2" className="font-display text-5xl md:text-6xl lg:text-7xl tracking-wider uppercase text-white">
           {title}
-        </h2>
+        </AnimatedHeading>
         {subtitle && (
           <p className="font-sans text-sm text-gray-500 mt-3 max-w-md leading-relaxed">{subtitle}</p>
         )}
@@ -211,13 +223,13 @@ function DisruptBanner() {
       initial={{ opacity: 0 }}
       whileInView={{ opacity: 1 }}
       viewport={{ once: true }}
-      transition={{ duration: 0.8 }}
+      transition={{ duration: DURATION.slow, ease: EASE }}
       className="py-20 px-6 md:px-16 border-y border-white/5 text-center"
     >
       <p className="section-label text-silver mb-6">Our Philosophy</p>
-      <h2 className="font-display text-4xl md:text-6xl lg:text-7xl tracking-wider uppercase text-white mb-6">
+      <AnimatedHeading as="h2" stagger={0.12} className="font-display text-4xl md:text-6xl lg:text-7xl tracking-wider uppercase text-white mb-6">
         DESIGNED TO DISRUPT
-      </h2>
+      </AnimatedHeading>
       <p className="font-sans text-sm text-gray-500 max-w-2xl mx-auto leading-loose tracking-wide uppercase text-xs">
         Luxury staples for the modern disruptor. Precision-tailored pieces that break convention
         and redefine presence. This isn't just fashion — it's a statement.
@@ -279,27 +291,27 @@ function MissionVisionSection() {
     <section className="py-0">
       {/* Mission */}
       <div className="grid md:grid-cols-2 min-h-[500px]">
-        <div className="relative overflow-hidden bg-black/30">
-          <img
+        <div className="relative overflow-hidden bg-black/30 min-h-[360px]">
+          <RevealImage
             src={sectionUrl('09c14caaec87319b9505427d1fa1ae53_snesau')}
             alt="Our Mission"
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover opacity-70 hover:opacity-90 transition-opacity duration-700"
+            from="left"
+            className="absolute inset-0"
+            imgClassName="opacity-80 cine-grade"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-black/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-black/60 to-transparent pointer-events-none" />
         </div>
         <motion.div
           initial={{ opacity: 0, x: 40 }}
           whileInView={{ opacity: 1, x: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.8 }}
+          transition={{ duration: DURATION.slow, ease: EASE }}
           className="bg-black/40 backdrop-blur-md flex flex-col justify-center px-12 md:px-16 py-20"
         >
           <p className="section-label text-silver mb-6">01 / Mission</p>
-          <h3 className="font-display text-5xl md:text-6xl tracking-wider uppercase text-white mb-6">
+          <AnimatedHeading as="h3" delay={0.2} className="font-display text-5xl md:text-6xl tracking-wider uppercase text-white mb-6">
             OUR MISSION
-          </h3>
+          </AnimatedHeading>
           <p className="font-sans text-sm text-gray-400 leading-loose mb-8 max-w-sm">
             To create precision-tailored pieces that empower the modern generation
             to express their authentic identity. Fashion that speaks before you do.
@@ -314,28 +326,28 @@ function MissionVisionSection() {
           initial={{ opacity: 0, x: -40 }}
           whileInView={{ opacity: 1, x: 0 }}
           viewport={{ once: true }}
-          transition={{ duration: 0.8 }}
+          transition={{ duration: DURATION.slow, ease: EASE }}
           className="bg-black/30 backdrop-blur-md flex flex-col justify-center px-12 md:px-16 py-20 order-2 md:order-1"
         >
           <p className="section-label text-silver mb-6">02 / Vision</p>
-          <h3 className="font-display text-5xl md:text-6xl tracking-wider uppercase text-white mb-6">
+          <AnimatedHeading as="h3" delay={0.2} className="font-display text-5xl md:text-6xl tracking-wider uppercase text-white mb-6">
             OUR VISION
-          </h3>
+          </AnimatedHeading>
           <p className="font-sans text-sm text-gray-400 leading-loose mb-8 max-w-sm">
             To become India's most coveted streetwear brand — where dark luxury
             meets raw street culture. Global in reach, fearless in spirit.
           </p>
           <Link to="/about#vision" className="btn-outline self-start">Learn More</Link>
         </motion.div>
-        <div className="relative overflow-hidden bg-black/30 order-1 md:order-2">
-          <img
+        <div className="relative overflow-hidden bg-black/30 order-1 md:order-2 min-h-[360px]">
+          <RevealImage
             src={sectionUrl('04fa1b239c87c925221839f4fdd14fbe_jpc0xg')}
             alt="Our Vision"
-            loading="lazy"
-            decoding="async"
-            className="w-full h-full object-cover opacity-70 hover:opacity-90 transition-opacity duration-700"
+            from="right"
+            className="absolute inset-0"
+            imgClassName="opacity-80 cine-grade"
           />
-          <div className="absolute inset-0 bg-gradient-to-l from-black/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-l from-black/60 to-transparent pointer-events-none" />
         </div>
       </div>
     </section>
@@ -383,7 +395,7 @@ function ReviewsSection() {
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              transition={{ delay: i * 0.1, duration: 0.6 }}
+              transition={{ delay: i * 0.12, duration: DURATION.base, ease: EASE }}
               className="border border-white/8 p-8 hover:border-white/16 transition-colors duration-300"
             >
               <div className="mb-6"><Stars value={r.rating} /></div>

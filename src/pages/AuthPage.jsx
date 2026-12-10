@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useNavigate, Link, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../hooks/useAuth'
@@ -6,6 +6,10 @@ import { forgotPassword } from '../api/auth'
 import { sectionUrl } from '../utils/cloudinaryHelpers'
 import OnboardingModal from '../components/OnboardingModal'
 import toast from 'react-hot-toast'
+import { GOOGLE_CLIENT_ID } from '../utils/googleConfig'
+
+// Google's button (and Google's script) load only when Google sign-in is configured
+const GoogleSignIn = lazy(() => import('../components/GoogleSignIn'))
 
 export default function AuthPage() {
   const [mode, setMode] = useState('login') // 'login' | 'register' | 'forgot'
@@ -15,7 +19,7 @@ export default function AuthPage() {
   const [forgotSent, setForgotSent] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
 
-  const { login, register } = useAuth()
+  const { login, register, loginWithGoogle } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const redirect = searchParams.get('redirect') || '/'
@@ -84,6 +88,19 @@ export default function AuthPage() {
       }
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Something went wrong. Please check your credentials.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleGoogle = async (credential) => {
+    setLoading(true)
+    try {
+      await loginWithGoogle(credential)
+      toast.success('Signed in with Google')
+      navigate(redirect)
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Google sign-in failed. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -315,6 +332,22 @@ export default function AuthPage() {
                     : 'Send Recovery Link'}
                 </button>
               </form>
+            )}
+
+            {mode !== 'forgot' && GOOGLE_CLIENT_ID && (
+              <div className="mt-8">
+                <div className="flex items-center gap-4 mb-6" aria-hidden="true">
+                  <span className="h-px flex-1 bg-white/10" />
+                  <span className="font-mono text-[10px] tracking-widest uppercase text-gray-500">or</span>
+                  <span className="h-px flex-1 bg-white/10" />
+                </div>
+                <Suspense fallback={<div className="h-11" />}>
+                  <GoogleSignIn
+                    onCredential={handleGoogle}
+                    onError={() => toast.error('Google sign-in could not start. Please try again.')}
+                  />
+                </Suspense>
+              </div>
             )}
           </motion.div>
         </div>

@@ -1,22 +1,10 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from 'framer-motion'
 import { getImageUrl } from '../utils/cloudinaryHelpers'
 import { formatINR } from '../utils/formatCurrency'
-import { getPalette } from '../utils/dominantColors'
-import { modelFor } from '../data/hoodieModels'
 
-// three.js lives in its own chunk (the hero already pulls it in)
-const HoodieCanvas = lazy(() => import('./HoodieCanvas'))
-
-// If WebGL isn't available, show the product photo instead of an empty stage
-class StageBoundary extends Component {
-  state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? this.props.fallback : this.props.children }
-}
-
-/* One vivid backdrop per product, cycling. The hoodie keeps its REAL colours (sampled from the photo). */
+/* One vivid backdrop per product, cycling. */
 const STAGE_COLORS = ['#ea580c', '#16a34a', '#7c3aed', '#0284c7', '#e11d48', '#ca8a04', '#0d9488', '#c026d3']
 
 /* The giant text behind the hoodie: the product name without "Hoodie" ("Club Black Hoodie" → CLUB BLACK).
@@ -28,6 +16,11 @@ const wordSize = (word) => `${Math.min(24, 205 / word.length)}vw`
 
 const photoOf = (p, width = 400) => (p?.images?.[0] ? getImageUrl(p.images[0], { width, height: Math.round(width * 1.17), crop: 'fill' }) : null)
 
+// The hoodie on its own, photo background removed by Cloudinary (PNG keeps the transparency).
+// Background removal has to be the first transformation in the URL.
+const cutoutOf = (p) =>
+  p?.images?.[0] ? getImageUrl(p.images[0], { width: 700, format: 'png', crop: 'limit', gravity: null }).replace('/upload/', '/upload/e_background_removal/') : null
+
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -36,62 +29,45 @@ export default function HoodieShowcase({ products }) {
 
   const sectionRef = useRef(null)
   const [idx, setIdx] = useState(0)
-  const [mountCanvas, setMountCanvas] = useState(false)
-  const [interacted, setInteracted] = useState(false)
-  const [palettes, setPalettes] = useState({}) // slug → ['#main', '#accent']
 
   const count = list.length
-  const listKey = list.map((p) => p.slug).join('|')
   const safeIdx = count ? idx % count : 0
   const product = list[safeIdx]
   const word = wordOf(product?.name)
   const stage = STAGE_COLORS[safeIdx % STAGE_COLORS.length]
-  const modelUrls = [...new Set(list.map((p) => modelFor(p.slug)?.url).filter(Boolean))]
 
-  // sample each product photo once → the 3D hoodie wears the real product colours
-  useEffect(() => {
-    let cancelled = false
-    list.forEach((p) => {
-      getPalette(photoOf(p, 120)).then((pal) => {
-        if (!cancelled && pal) setPalettes((prev) => (prev[p.slug] ? prev : { ...prev, [p.slug]: pal }))
-      })
-    })
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the slugs, not the array identity
-  }, [listKey])
-
-  // only create the WebGL canvas once the section is near the screen
-  // (the section doesn't exist until products have loaded, so re-run when it appears)
-  const ready = count > 0
-  useEffect(() => {
-    const el = sectionRef.current
-    if (!ready || !el) return
-    if (!('IntersectionObserver' in window)) {
-      Promise.resolve().then(() => setMountCanvas(true))
-      return
-    }
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setMountCanvas(true)
-          io.disconnect()
-        }
-      },
-      { rootMargin: '500px 0px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [ready])
-
-  const go = useCallback((dir) => setIdx((i) => (count ? (i + dir + count) % count : 0)), [count])
-  const onInteract = useCallback(() => setInteracted(true), [])
+  const [dir, setDir] = useState(1) // which way the hoodies are turning (for the spin-in)
+  const go = useCallback((d) => {
+    setDir(d)
+    setIdx((i) => (count ? (i + d + count) % count : 0))
+  }, [count])
+  const still = prefersReducedMotion()
 
   // the giant word drifts against the mouse for depth
   const px = useMotionValue(0)
+  const py = useMotionValue(0)
   const wordX = useSpring(useTransform(px, (v) => v * -34), { stiffness: 60, damping: 18 })
   const onPointerMove = (e) => {
     const r = e.currentTarget.getBoundingClientRect()
     px.set(((e.clientX - r.left) / r.width - 0.5) * 2)
+    py.set(((e.clientY - r.top) / r.height - 0.5) * 2)
+  }
+  const onPointerLeave = () => { px.set(0); py.set(0) }
+
+  // the hoodie turns towards the mouse in 3D and shifts a little the other way from the word
+  const tiltSpring = { stiffness: 70, damping: 20, mass: 0.9 } // smooth follow, no overshoot
+  const tiltY = useSpring(useTransform(px, (v) => (still ? 0 : v * 16)), tiltSpring)
+  const tiltX = useSpring(useTransform(py, (v) => (still ? 0 : v * -9)), tiltSpring)
+  const hoodieX = useSpring(useTransform(px, (v) => (still ? 0 : v * 18)), tiltSpring)
+  // light sheen that slides across the fabric as it turns
+  const sheenX = useTransform(tiltY, [-16, 16], ['-35%', '35%'])
+
+  // drag the hoodie sideways: it swings round in 3D; let go far enough and the next one spins in
+  const dragX = useMotionValue(0)
+  const dragTurn = useTransform(dragX, [-260, 0, 260], [-30, 0, 30])
+  const onDragEnd = (_, info) => {
+    if (info.offset.x < -90 || info.velocity.x < -500) go(1)
+    else if (info.offset.x > 90 || info.velocity.x > 500) go(-1)
   }
 
   if (count === 0) return null
@@ -101,19 +77,14 @@ export default function HoodieShowcase({ products }) {
     if (e.key === 'ArrowRight') go(1)
   }
 
-  const photoFallback = (
-    <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 3 }}>
-      <img src={photoOf(product, 700)} alt={product.name} className="h-[70%] w-auto object-contain drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]" />
-    </div>
-  )
-
   return (
     <section
       ref={sectionRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onPointerMove={onPointerMove}
-      aria-label="Spin the drop: interactive 3D hoodie showcase. Use the arrows to change hoodie."
+      onPointerLeave={onPointerLeave}
+      aria-label="The drop: hoodie showcase. Use the arrows to change hoodie."
       className="relative h-[88vh] min-h-[600px] max-h-[920px] overflow-hidden outline-none"
     >
       {/* colour field (eases from one backdrop to the next) */}
@@ -155,29 +126,87 @@ export default function HoodieShowcase({ products }) {
         </motion.div>
       </div>
 
-      {/* the 3D hoodie (in front of the word) */}
-      <StageBoundary fallback={photoFallback}>
-        {mountCanvas ? (
-          <div className="absolute inset-0" style={{ zIndex: 3 }}>
-            <Suspense fallback={null}>
-              <HoodieCanvas
-                palette={palettes[product.slug]}
-                rim={stage}
-                spinKey={safeIdx}
-                onInteract={onInteract}
-                model={modelFor(product.slug)}
-                allModelUrls={modelUrls}
-              />
-            </Suspense>
-          </div>
-        ) : null}
-      </StageBoundary>
+      {/* the real product photo (in front of the word), moving in 3D */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-[4%]" style={{ zIndex: 3, perspective: 1100 }}>
+        {/* soft floor shadow that breathes with the float */}
+        <motion.div
+          aria-hidden
+          className="absolute left-1/2 bottom-[13%] h-8 w-[min(340px,40vw)] -translate-x-1/2 rounded-[50%] bg-black/45 blur-2xl"
+          animate={still ? undefined : { scaleX: [1, 0.9, 1], opacity: [0.55, 0.42, 0.55] }}
+          transition={{ repeat: Infinity, duration: 6, ease: 'easeInOut' }}
+        />
+        <motion.div className="relative h-[44%] md:h-[66%] -mt-[22%] md:mt-0" style={{ rotateX: tiltX, rotateY: tiltY, x: hoodieX, transformStyle: 'preserve-3d' }}>
+          <motion.div
+            className="h-full"
+            animate={still ? undefined : { y: [0, -8, 0] }}
+            transition={{ repeat: Infinity, duration: 6, ease: 'easeInOut' }}
+          >
+            <AnimatePresence mode="wait" custom={dir} initial={false}>
+              <motion.div
+                key={product.slug}
+                custom={dir}
+                className="relative h-full pointer-events-auto cursor-grab active:cursor-grabbing touch-pan-y"
+                drag="x"
+                dragSnapToOrigin
+                dragElastic={0.35}
+                onDragEnd={onDragEnd}
+                style={{ x: dragX, rotateY: dragTurn }}
+                variants={{
+                  enter: (d) => ({ opacity: 0, rotateY: still ? 0 : d * 28, scale: 0.94, x: still ? 0 : d * 70, filter: 'blur(6px)' }),
+                  center: { opacity: 1, rotateY: 0, scale: 1, x: 0, filter: 'blur(0px)' },
+                  exit: (d) => ({ opacity: 0, rotateY: still ? 0 : d * -28, scale: 0.94, x: still ? 0 : d * -70, filter: 'blur(6px)' }),
+                }}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: still ? 0 : 0.8, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <img
+                  src={cutoutOf(product)}
+                  alt={product.name}
+                  draggable={false}
+                  onError={(e) => {
+                    // cut-out not ready yet (Cloudinary still processing): show the normal photo instead
+                    const fallback = photoOf(product, 700)
+                    if (fallback && e.currentTarget.src !== fallback) {
+                      e.currentTarget.src = fallback
+                      e.currentTarget.classList.add('rounded-2xl')
+                    }
+                  }}
+                  className="h-full w-auto object-contain select-none drop-shadow-[0_30px_40px_rgba(0,0,0,0.45)]"
+                />
+                {/* sheen, clipped to the hoodie's own shape */}
+                <motion.div
+                  aria-hidden
+                  className="absolute inset-0 pointer-events-none mix-blend-soft-light"
+                  style={{
+                    backgroundImage: 'linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.55) 50%, transparent 65%)',
+                    backgroundSize: '200% 100%',
+                    backgroundPositionX: sheenX,
+                    WebkitMaskImage: `url("${cutoutOf(product)}")`,
+                    maskImage: `url("${cutoutOf(product)}")`,
+                    WebkitMaskSize: 'contain',
+                    maskSize: 'contain',
+                    WebkitMaskRepeat: 'no-repeat',
+                    maskRepeat: 'no-repeat',
+                    WebkitMaskPosition: 'center',
+                    maskPosition: 'center',
+                  }}
+                />
+              </motion.div>
+            </AnimatePresence>
+          </motion.div>
+        </motion.div>
+      </div>
 
       {/* UI */}
       <div className="absolute inset-x-0 top-0 px-6 md:px-16 pt-24 md:pt-28 flex items-start justify-between pointer-events-none" style={{ zIndex: 4 }}>
         <div>
-          <p className="section-label text-white/80">— Spin the drop</p>
-          <p className="font-mono text-[10px] tracking-widest uppercase text-white/60 mt-2">360° · Drag to turn it round</p>
+          <p className="section-label text-white/80">— The drop</p>
+          <p className="font-mono text-[10px] tracking-widest uppercase text-white/60 mt-2">
+            <span className="hidden md:inline">Move your mouse · drag to swipe</span>
+            <span className="md:hidden">Swipe to browse</span>
+          </p>
         </div>
         <p className="font-mono text-xs tracking-widest text-white/80 tabular-nums">
           {String(safeIdx + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
@@ -222,22 +251,6 @@ export default function HoodieShowcase({ products }) {
         )}
       </div>
 
-      {/* "drag me" hint: gone after the first interaction */}
-      <AnimatePresence>
-        {mountCanvas && !interacted && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ delay: 1.2 }}
-            className="absolute left-1/2 -translate-x-1/2 bottom-12 pointer-events-none hidden md:flex items-center gap-3"
-            style={{ zIndex: 4 }}
-          >
-            <motion.span animate={{ x: [-6, 6, -6] }} transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }} className="text-white/80">↔</motion.span>
-            <span className="font-mono text-[10px] tracking-widest uppercase text-white/80">Drag to spin</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </section>
   )
 }

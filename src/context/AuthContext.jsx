@@ -85,8 +85,20 @@ export function AuthProvider({ children }) {
     return res.data
   }
 
+  // "Sign in with Google": Google's credential goes to our server, which answers with OUR token
+  const loginWithGoogle = async (idToken) => {
+    const res = await axios.post('/api/auth/google', { idToken })
+    const payload = res.data?.data || res.data
+    if (payload?.token) {
+      localStorage.setItem('bindass_token', payload.token)
+      axios.defaults.headers.common['Authorization'] = `Bearer ${payload.token}`
+    }
+    setUser(payload)
+    return res.data
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, fetchUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, loginWithGoogle, logout, fetchUser }}>
       {children}
     </AuthContext.Provider>
   )

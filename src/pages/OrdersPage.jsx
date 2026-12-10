@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { getMyOrders } from '../api/orders'
 import { cancelOrder } from '../api/shop'
+import { downloadInvoice } from '../utils/downloadInvoice'
 import { deleteAccount, resendVerification } from '../api/auth'
 import { useAuth } from '../hooks/useAuth'
 import { formatINR } from '../utils/formatCurrency'
@@ -49,6 +50,10 @@ export default function OrdersPage() {
     : Array.isArray(data?.orders)
     ? data.orders
     : []
+
+  const handleInvoice = (order) => {
+    downloadInvoice(order.id || order._id).catch((err) => toast.error(err.message))
+  }
 
   const handleCancel = async (order) => {
     if (!window.confirm('Cancel this order?')) return
@@ -205,6 +210,15 @@ export default function OrdersPage() {
                       <span className="font-mono text-[10px] text-gray-400">
                         {order.carrier} {order.trackingNumber}
                       </span>
+                    )}
+                    {['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(order.status) && (
+                      <button
+                        type="button"
+                        onClick={() => handleInvoice(order)}
+                        className="font-mono text-[10px] tracking-widest uppercase text-gray-300 hover:text-white underline underline-offset-4"
+                      >
+                        Download invoice
+                      </button>
                     )}
                     {['PENDING', 'CONFIRMED'].includes(order.status) && (
                       <button

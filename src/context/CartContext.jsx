@@ -1,4 +1,4 @@
-import { useReducer, useEffect, useRef, useCallback } from 'react'
+import { useReducer, useEffect, useRef, useCallback, useState } from 'react'
 import toast from 'react-hot-toast'
 import { useAuth } from '../hooks/useAuth'
 import { CartContext } from './contexts'
@@ -64,6 +64,9 @@ const fromServerCart = (cartResponse) => (cartResponse?.items || []).map(fromSer
 export function CartProvider({ children }) {
   const { user, loading: authLoading } = useAuth()
   const [state, dispatch] = useReducer(cartReducer, { items: [] })
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const openCart = useCallback(() => setDrawerOpen(true), [])
+  const closeCart = useCallback(() => setDrawerOpen(false), [])
 
   const bootstrappedRef = useRef(false)
   const prevUserRef = useRef(null)
@@ -129,7 +132,8 @@ export function CartProvider({ children }) {
     }
   }, [state.items, user])
 
-  const addToCart = async (product, size) => {
+  // { openDrawer: false } when the shopper is heading straight to checkout (Buy now)
+  const addToCart = async (product, size, { openDrawer = true } = {}) => {
     const productId = product?._id || product?.id
     if (user) {
       try {
@@ -139,14 +143,14 @@ export function CartProvider({ children }) {
           quantity: 1,
         })
         dispatch({ type: 'LOAD_CART', payload: fromServerCart(data.data) })
-        toast.success(`${product.name} added to cart`)
+        if (openDrawer) setDrawerOpen(true)
       } catch (err) {
         toast.error(err.response?.data?.message || 'Could not add item to cart')
       }
       return
     }
     dispatch({ type: 'ADD_ITEM', payload: { ...product, _id: productId, size } })
-    toast.success(`${product.name} added to cart`)
+    if (openDrawer) setDrawerOpen(true)
   }
 
   const removeFromCart = async (id, size) => {
@@ -202,6 +206,9 @@ export function CartProvider({ children }) {
       cartTotal,
       cartCount,
       hasStockIssue,
+      drawerOpen,
+      openCart,
+      closeCart,
     }}>
       {children}
     </CartContext.Provider>

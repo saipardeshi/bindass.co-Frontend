@@ -84,3 +84,10 @@ export const useProduct = (slug) =>
     enabled: !!slug,
     retry: retryUnlessNotFound,
   })
+
+/* Warm the product page before it's opened (on card hover), so it appears instantly. */
+export const prefetchProduct = (queryClient, slug) =>
+  queryClient.prefetchQuery({
+    queryKey: ['product', slug],
+    queryFn: async () => normalizeProduct(unwrap(await getProductBySlug(slug))),
+  })
